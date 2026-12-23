@@ -1,26 +1,23 @@
 import {
-  Activity,
   BarChart3,
   Bell,
   BookOpen,
   Bot,
   Boxes,
   Building2,
+  CalendarClock,
   CheckCircle2,
+  ClipboardList,
   Cpu,
-  Database,
   FileSpreadsheet,
   FileText,
-  GitCompare,
   Headphones,
   Layers,
   LayoutDashboard,
   MessageSquare,
   MessagesSquare,
   Package,
-  Plug,
   Radio,
-  Search,
   Settings,
   ShieldCheck,
   Smartphone,
@@ -28,12 +25,11 @@ import {
   Tag,
   TrendingUp,
   UserCheck,
+  UserCog,
   Users,
   Workflow,
   Wrench,
   Zap,
-  CalendarClock,
-  ClipboardList,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -46,12 +42,14 @@ export interface NavItem {
 
 export interface NavCategory {
   category: string;
+  accent: string;
   items: NavItem[];
 }
 
 export const SIDEBAR_NAVIGATION: NavCategory[] = [
   {
     category: 'Overview',
+    accent: 'text-blue-600 dark:text-blue-400',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
       { label: 'Business Analytics', path: '/analytics', icon: TrendingUp },
@@ -59,6 +57,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Communication',
+    accent: 'text-emerald-600 dark:text-emerald-400',
     items: [
       { label: 'WhatsApp Inbox', path: '/inbox', icon: MessageSquare, badgeKey: 'unread' },
       { label: 'Live Conversations', path: '/live-conversations', icon: Radio },
@@ -67,6 +66,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'AI Automation',
+    accent: 'text-violet-600 dark:text-violet-400',
     items: [
       { label: 'AI Assistant', path: '/ai-assistant', icon: Bot },
       { label: 'Automation Rules', path: '/automation-rules', icon: Workflow },
@@ -76,6 +76,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Mobile Products',
+    accent: 'text-sky-600 dark:text-sky-400',
     items: [
       { label: 'Brands', path: '/products/brands', icon: ShieldCheck },
       { label: 'Mobile Catalogue', path: '/products/catalogue', icon: Smartphone },
@@ -86,6 +87,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Accessories',
+    accent: 'text-teal-600 dark:text-teal-400',
     items: [
       { label: 'Categories', path: '/accessories/categories', icon: Boxes },
       { label: 'Products', path: '/accessories/products', icon: Headphones },
@@ -94,6 +96,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Customers',
+    accent: 'text-indigo-600 dark:text-indigo-400',
     items: [
       { label: 'Customer Database', path: '/customers', icon: Users },
       { label: 'Sales Enquiries', path: '/customers/enquiries', icon: ClipboardList },
@@ -102,6 +105,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Service & Repairs',
+    accent: 'text-amber-600 dark:text-amber-400',
     items: [
       { label: 'Service Categories', path: '/service/categories', icon: Settings },
       { label: 'Service Bookings', path: '/service/bookings', icon: MessagesSquare },
@@ -111,6 +115,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
   },
   {
     category: 'Reports',
+    accent: 'text-rose-600 dark:text-rose-400',
     items: [
       { label: 'Enquiry Reports', path: '/reports/enquiries', icon: BarChart3 },
       { label: 'AI Reports', path: '/reports/ai', icon: Sparkles },
@@ -118,19 +123,19 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
     ],
   },
   {
-    category: 'System',
+    category: 'Branches & Team',
+    accent: 'text-cyan-600 dark:text-cyan-400',
     items: [
-      { label: 'Integration Settings', path: '/system/integrations', icon: Plug },
-      { label: 'Business Settings', path: '/system/business', icon: Building2 },
-      { label: 'Activity Logs', path: '/system/logs', icon: Activity },
-      { label: 'Admin Profile', path: '/system/profile', icon: UserCheck },
+      { label: 'Branches', path: '/system/branches', icon: Building2 },
+      { label: 'Staff & Logins', path: '/system/staff', icon: UserCog },
+      { label: 'Notifications', path: '/notifications', icon: Bell },
+      { label: 'My Profile', path: '/system/profile', icon: UserCheck },
     ],
   },
 ];
 
 export const EXTRA_ROUTE_TITLES: Record<string, { category: string; label: string }> = {
-  '/compare': { category: 'Mobile Products', label: 'Comparison & Recommendation Engine' },
-  '/notifications': { category: 'System', label: 'Notification Center' },
+  '/compare': { category: 'Mobile Products', label: 'Comparison Engine' },
 };
 
 export function getBreadcrumbForPath(pathname: string): { category: string; label: string } {
@@ -140,5 +145,3 @@ export function getBreadcrumbForPath(pathname: string): { category: string; labe
   }
   return EXTRA_ROUTE_TITLES[pathname] ?? { category: 'Overview', label: 'Dashboard' };
 }
-
-export { Search, Bell, Database, GitCompare };

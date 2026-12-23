@@ -108,8 +108,61 @@ export interface AccessoryProduct {
   warranty: string;
 }
 
+export interface Branch {
+  id: string;
+  name: string;
+  code: string;
+  city: string;
+  address: string;
+  phone: string;
+  managerName: string;
+  openingHours: string;
+  status: 'Active' | 'Inactive';
+  accentColor: string;
+  createdAt: string;
+}
+
+export type StaffRole =
+  | 'Branch Manager'
+  | 'Sales Executive'
+  | 'Service Technician'
+  | 'WhatsApp Coordinator';
+
+export interface StaffMember {
+  id: string;
+  branchId: string;
+  name: string;
+  email: string;
+  password: string;
+  phone: string;
+  role: StaffRole;
+  status: 'Active' | 'Inactive';
+  avatarColor: string;
+  createdAt: string;
+}
+
+export interface FollowUpItem {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  branchId: string;
+  assignedStaffId: string;
+  type: 'WhatsApp' | 'Call' | 'Store Visit' | 'Repair Update';
+  priority: 'High' | 'Medium' | 'Low';
+  dueDate: string;
+  dueTime: string;
+  modelInterest: string;
+  estimatedBudget: number;
+  note: string;
+  status: 'Pending' | 'Completed' | 'Missed';
+  outcome?: string;
+  createdAt: string;
+}
+
 export interface Customer {
   id: string;
+  branchId?: string;
   name: string;
   phone: string;
   email: string;
@@ -165,6 +218,7 @@ export type ConversationFilter =
 
 export interface Conversation {
   id: string;
+  branchId?: string;
   customerId: string;
   customerName: string;
   customerPhone: string;
@@ -191,6 +245,7 @@ export interface QuickReply {
 
 export interface SalesEnquiry {
   id: string;
+  branchId?: string;
   customerId: string;
   customerName: string;
   phone: string;
@@ -225,6 +280,7 @@ export interface RepairTimelineEvent {
 
 export interface ServiceRequest {
   id: string;
+  branchId?: string;
   customerId: string;
   customerName: string;
   phone: string;
@@ -408,6 +464,10 @@ export interface ActivityLog {
 
 export interface DemoSession {
   isAuthenticated: boolean;
+  userType: 'owner' | 'staff';
+  staffId?: string;
+  branchId?: string;
+  branchName?: string;
   email: string;
   name: string;
   role: string;

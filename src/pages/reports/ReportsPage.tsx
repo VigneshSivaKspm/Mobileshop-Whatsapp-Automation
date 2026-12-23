@@ -16,11 +16,14 @@ import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge, PageToolbar } from '../../components/common/UIPrimitives';
 import { exportToCSV, formatINR } from '../../utils/formatters';
+import { filterByBranch, getEffectiveBranchId } from '../../utils/branchScope';
 
 export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' }> = ({
   reportType,
 }) => {
   const {
+    session,
+    activeBranchId,
     salesEnquiries,
     mobiles,
     customers,
@@ -30,6 +33,24 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
     serviceRequests,
   } = useAppStore();
 
+  const effectiveBranchId = getEffectiveBranchId(session, activeBranchId);
+  const scopedEnquiries = useMemo(
+    () => filterByBranch(salesEnquiries, effectiveBranchId),
+    [salesEnquiries, effectiveBranchId]
+  );
+  const scopedRepairs = useMemo(
+    () => filterByBranch(serviceRequests, effectiveBranchId),
+    [serviceRequests, effectiveBranchId]
+  );
+  const scopedCustomers = useMemo(
+    () => filterByBranch(customers, effectiveBranchId),
+    [customers, effectiveBranchId]
+  );
+  const scopedConvs = useMemo(
+    () => filterByBranch(conversations, effectiveBranchId),
+    [conversations, effectiveBranchId]
+  );
+
   const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
   const [dateFrom, setDateFrom] = useState('2026-12-01');
   const [dateTo, setDateTo] = useState('2026-12-18');
@@ -38,7 +59,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
   const chartData = useMemo(() => {
     if (reportType === 'enquiries') {
       const counts: Record<string, number> = {};
-      salesEnquiries.forEach((e) => {
+      scopedEnquiries.forEach((e) => {
         counts[e.interestedBrand] = (counts[e.interestedBrand] ?? 0) + 1;
       });
       return Object.entries(counts).map(([name, enquiries]) => ({
@@ -59,7 +80,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
       }));
     }
     const techMap: Record<string, { total: number; completed: number }> = {};
-    serviceRequests.forEach((s) => {
+    scopedRepairs.forEach((s) => {
       const shortTech = s.assignedTechnician.split(' ')[0];
       if (!techMap[shortTech]) techMap[shortTech] = { total: 0, completed: 0 };
       techMap[shortTech].total++;
@@ -72,7 +93,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
       total: val.total,
       completed: val.completed,
     }));
-  }, [reportType, salesEnquiries, automationRules, serviceRequests]);
+  }, [reportType, scopedEnquiries, automationRules, scopedRepairs]);
 
   const trendSeries = useMemo(() => {
     const labels =
@@ -90,11 +111,11 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
 
   const handleExport = () => {
     if (reportType === 'enquiries') {
-      exportToCSV('leo-enquiry-report-demo.csv', salesEnquiries);
+      exportToCSV('leo-enquiry-report-demo.csv', scopedEnquiries);
     } else if (reportType === 'ai') {
       exportToCSV('leo-ai-automation-report-demo.csv', automationLogs);
     } else {
-      exportToCSV('leo-service-report-demo.csv', serviceRequests);
+      exportToCSV('leo-service-report-demo.csv', scopedRepairs);
     }
     toast.success('Report exported as CSV');
   };
@@ -167,7 +188,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
           />
         </div>
         <span className="ml-auto text-[11px] text-slate-400">
-          {conversations.length} chats • {customers.length} customers • {mobiles.length} models
+          {scopedConvs.length} chats • {scopedCustomers.length} customers • {mobiles.length} models
         </span>
       </div>
 
@@ -235,7 +256,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {salesEnquiries
+              {scopedEnquiries
                 .filter((e) => `${e.customerName} ${e.interestedModel} ${e.interestedBrand}`.toLowerCase().includes(search.toLowerCase()))
                 .slice(0, 25)
                 .map((e) => (
@@ -301,7 +322,7 @@ export const ReportsPage: React.FC<{ reportType: 'enquiries' | 'ai' | 'service' 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {serviceRequests
+              {scopedRepairs
                 .filter((s) => `${s.id} ${s.customerName} ${s.model} ${s.assignedTechnician}`.toLowerCase().includes(search.toLowerCase()))
                 .slice(0, 25)
                 .map((s) => (

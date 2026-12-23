@@ -390,17 +390,22 @@ export function generateAIReply(userMessage: string, ctx: AIContext): AIResponse
     }
   }
 
-  // 9. Knowledge Base Lookup (Shop address, hours, EMI, exchange, warranty, transfer)
+  // 9. Knowledge Base Lookup (word-boundary match to avoid false positives on short words)
+  const wordBoundaryMatch = (haystack: string, needle: string) => {
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(haystack);
+  };
+
   const kbMatches = ctx.knowledgeBase
     .filter((k) => k.active)
     .map((k) => {
-      const hay = `${k.title} ${k.content} ${k.tags.join(' ')}`.toLowerCase();
+      const hay = `${k.title} ${k.content} ${k.tags.join(' ')}`;
       const words = lower.split(/\s+/).filter((w) => w.length >= 3);
       let hits = 0;
       for (const w of words) {
-        if (hay.includes(w)) hits++;
+        if (wordBoundaryMatch(hay, w)) hits++;
       }
-      if (k.tags.some((t) => lower.includes(t.toLowerCase()))) hits += 3;
+      if (k.tags.some((t) => wordBoundaryMatch(lower, t))) hits += 3;
       return { entry: k, hits };
     })
     .filter((x) => x.hits >= 2)
@@ -409,7 +414,7 @@ export function generateAIReply(userMessage: string, ctx: AIContext): AIResponse
   if (kbMatches.length > 0) {
     const best = kbMatches[0].entry;
     return {
-      replyText: `ℹ️ ${best.title}:\n${best.content}`,
+      replyText: `${best.title}\n${best.content}`,
       detectedLanguage: lang,
       intent: `KB Match (${best.category})`,
       triggeredRuleName: 'Knowledge Base Auto-Responder',
@@ -419,8 +424,8 @@ export function generateAIReply(userMessage: string, ctx: AIContext): AIResponse
   }
 
   // 10. Greeting
-  const greetings = ['hi', 'hello', 'hey', 'vanakkam', 'வணக்கம்', 'good morning', 'good evening', 'namaste'];
-  if (greetings.some((g) => lower === g || lower.startsWith(g + ' ') || lower.includes('vanakkam'))) {
+  const greetings = ['hi', 'hii', 'hai', 'hello', 'helo', 'hey', 'vanakkam', 'வணக்கம்', 'good morning', 'good evening', 'good afternoon', 'namaste'];
+  if (greetings.some((g) => wordBoundaryMatch(lower, g) || lower.includes('vanakkam'))) {
     const greet =
       lang === 'Tamil'
         ? 'வணக்கம்! LEO Mobile Shop AI உதவியாளர் பேசுகிறேன் 🙏. புதிய 5G போன்கள், சலுகை விலைகள், அல்லது சர்வீஸ் விவரங்களுக்கு எதைப் பற்றி அறிய விரும்புகிறீர்கள்?'

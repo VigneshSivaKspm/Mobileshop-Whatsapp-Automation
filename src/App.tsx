@@ -22,17 +22,14 @@ import {
 import { ComparisonEnginePage } from './pages/products/ComparisonEnginePage';
 import { AccessoriesPage } from './pages/accessories/AccessoriesPage';
 import { CustomersPage } from './pages/customers/CustomersPage';
-import { FollowUpsPage, SalesEnquiriesPage } from './pages/customers/SalesEnquiriesPage';
+import { SalesEnquiriesPage } from './pages/customers/SalesEnquiriesPage';
+import { FollowUpsPage } from './pages/customers/FollowUpsPage';
 import { ServiceCategoriesPage } from './pages/service/ServiceCategoriesPage';
 import { RepairManagementPage } from './pages/service/RepairManagementPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
-import {
-  ActivityLogsPage,
-  AdminProfilePage,
-  BusinessSettingsPage,
-  IntegrationSettingsPage,
-  NotificationsPage,
-} from './pages/system/SystemPages';
+import { AdminProfilePage, NotificationsPage } from './pages/system/SystemPages';
+import { BranchesPage } from './pages/system/BranchesPage';
+import { StaffManagementPage } from './pages/system/StaffManagementPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isAuthenticated = useAppStore((s) => s.session.isAuthenticated);
@@ -113,10 +110,9 @@ export function App() {
           <Route path="reports/ai" element={<ReportsPage reportType="ai" />} />
           <Route path="reports/service" element={<ReportsPage reportType="service" />} />
 
-          {/* System */}
-          <Route path="system/integrations" element={<IntegrationSettingsPage />} />
-          <Route path="system/business" element={<BusinessSettingsPage />} />
-          <Route path="system/logs" element={<ActivityLogsPage />} />
+          {/* Branches & Team */}
+          <Route path="system/branches" element={<BranchesPage />} />
+          <Route path="system/staff" element={<StaffManagementPage />} />
           <Route path="system/profile" element={<AdminProfilePage />} />
           <Route path="notifications" element={<NotificationsPage />} />
 

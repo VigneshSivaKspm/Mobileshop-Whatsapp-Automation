@@ -5,20 +5,22 @@ import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import { Badge, PageToolbar } from '../../components/common/UIPrimitives';
 import { formatShortTime } from '../../utils/formatters';
+import { filterByBranch, getEffectiveBranchId } from '../../utils/branchScope';
 
 export const LiveConversationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { conversations, toggleConversationHandler } = useAppStore();
+  const { session, activeBranchId, conversations, toggleConversationHandler } = useAppStore();
   const [filterHandler, setFilterHandler] = useState<'all' | 'ai' | 'human'>('all');
+  const effectiveBranchId = getEffectiveBranchId(session, activeBranchId);
 
   const liveThreads = useMemo(
     () =>
-      conversations.filter((c) => {
+      filterByBranch(conversations, effectiveBranchId).filter((c) => {
         if (c.status === 'Resolved') return false;
         if (filterHandler !== 'all' && c.handler !== filterHandler) return false;
         return true;
       }),
-    [conversations, filterHandler]
+    [conversations, filterHandler, effectiveBranchId]
   );
 
   return (

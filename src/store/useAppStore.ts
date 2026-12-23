@@ -1,19 +1,18 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
-  ActivityLog,
   AccessoryProduct,
   AIConfig,
   AppNotification,
   AutomationLog,
   AutomationRule,
+  Branch,
   Brand,
-  BusinessSettings,
   Conversation,
   ConversationMessage,
   Customer,
   DemoSession,
-  IntegrationConfig,
+  FollowUpItem,
   KnowledgeEntry,
   LeadStage,
   MessageAttachment,
@@ -24,6 +23,7 @@ import {
   SalesEnquiry,
   ServiceCategory,
   ServiceRequest,
+  StaffMember,
   ThemeMode,
 } from '../types';
 import { INITIAL_ACCESSORIES, INITIAL_BRANDS, INITIAL_MOBILES } from '../data/catalogDemo';
@@ -34,18 +34,16 @@ import {
   INITIAL_SERVICE_REQUESTS,
 } from '../data/crmServiceDemo';
 import {
-  INITIAL_ACTIVITY_LOGS,
   INITIAL_AI_CONFIG,
   INITIAL_AUTOMATION_LOGS,
   INITIAL_AUTOMATION_RULES,
-  INITIAL_BUSINESS_SETTINGS,
   INITIAL_CONVERSATIONS,
-  INITIAL_INTEGRATION_CONFIG,
   INITIAL_KNOWLEDGE_BASE,
   INITIAL_NOTIFICATIONS,
   INITIAL_QUICK_REPLIES,
   INITIAL_TEMPLATES,
 } from '../data/communicationDemo';
+import { INITIAL_BRANCHES, INITIAL_FOLLOWUPS, INITIAL_STAFF } from '../data/branchStaffDemo';
 import { generateAIReply } from '../utils/aiEngine';
 import { formatINR } from '../utils/formatters';
 
@@ -53,6 +51,11 @@ interface AppState {
   theme: ThemeMode;
   sidebarCollapsed: boolean;
   session: DemoSession;
+  activeBranchId: string; // 'ALL' or Branch.id
+
+  branches: Branch[];
+  staffMembers: StaffMember[];
+  followUps: FollowUpItem[];
 
   brands: Brand[];
   mobiles: MobileProduct[];
@@ -68,23 +71,35 @@ interface AppState {
   automationRules: AutomationRule[];
   automationLogs: AutomationLog[];
   aiConfig: AIConfig;
-  integrationConfig: IntegrationConfig;
-  businessSettings: BusinessSettings;
   notifications: AppNotification[];
-  activityLogs: ActivityLog[];
 
-  // UI/Auth Actions
+  // UI / Auth / Branch Context
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   toggleSidebar: () => void;
+  setActiveBranchId: (branchId: string) => void;
   loginDemo: (email: string, password: string) => { ok: boolean; error?: string };
   logoutDemo: () => void;
 
-  // Notifications & Logs
+  // Branches & Staff Management
+  addBranch: (branch: Omit<Branch, 'id' | 'createdAt'>) => void;
+  updateBranch: (id: string, patch: Partial<Branch>) => void;
+  deleteBranch: (id: string) => void;
+
+  addStaff: (staff: Omit<StaffMember, 'id' | 'createdAt'>) => void;
+  updateStaff: (id: string, patch: Partial<StaffMember>) => void;
+  deleteStaff: (id: string) => void;
+
+  // Follow-ups
+  addFollowUp: (item: Omit<FollowUpItem, 'id' | 'createdAt'>) => void;
+  updateFollowUp: (id: string, patch: Partial<FollowUpItem>) => void;
+  completeFollowUp: (id: string, outcome?: string) => void;
+  deleteFollowUp: (id: string) => void;
+
+  // Notifications
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   dismissNotification: (id: string) => void;
-  addActivityLog: (entry: Omit<ActivityLog, 'id' | 'timestamp'>) => void;
 
   // Conversations & WhatsApp Simulation
   markConversationRead: (convId: string) => void;
@@ -125,7 +140,7 @@ interface AppState {
   addSalesEnquiry: (enq: Omit<SalesEnquiry, 'id' | 'createdAt'>) => void;
   updateSalesEnquiryStage: (id: string, stage: LeadStage) => void;
 
-  // Service & Repairs (interconnected with WhatsApp Inbox!)
+  // Service & Repairs
   addServiceCategory: (cat: Omit<ServiceCategory, 'id'>) => void;
   updateServiceCategory: (id: string, patch: Partial<ServiceCategory>) => void;
   addServiceRequest: (req: Omit<ServiceRequest, 'id' | 'timeline'>) => void;
@@ -138,7 +153,7 @@ interface AppState {
     approvalStatus?: ServiceRequest['approvalStatus']
   ) => void;
 
-  // AI, Rules, KB, Templates, Settings
+  // AI, Rules, KB, Templates
   updateAIConfig: (patch: Partial<AIConfig>) => void;
   addAutomationRule: (rule: Omit<AutomationRule, 'id' | 'executionCount' | 'lastTriggeredAt'>) => void;
   updateAutomationRule: (id: string, patch: Partial<AutomationRule>) => void;
@@ -153,45 +168,46 @@ interface AppState {
   updateTemplate: (id: string, patch: Partial<MessageTemplate>) => void;
   deleteTemplate: (id: string) => void;
 
-  updateIntegrationConfig: (patch: Partial<IntegrationConfig>) => void;
-  syncIntegrationsSim: () => void;
-  updateBusinessSettings: (patch: Partial<BusinessSettings>) => void;
-
   resetDemoData: () => void;
 }
 
 const nowIso = () => new Date().toISOString();
-const uid = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
+const uid = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
+
+const BRANCH_IDS = ['BR-01', 'BR-02', 'BR-03', 'BR-04'];
 
 function getInitialData() {
   return {
     theme: 'light' as ThemeMode,
     sidebarCollapsed: false,
+    activeBranchId: 'ALL',
     session: {
       isAuthenticated: false,
+      userType: 'owner' as const,
       email: '',
       name: 'Vetrivelan (Owner)',
-      role: 'Store Owner & Administrator',
+      role: 'Store Owner & Super Admin',
       loginTime: '',
     },
+    branches: INITIAL_BRANCHES,
+    staffMembers: INITIAL_STAFF,
+    followUps: INITIAL_FOLLOWUPS,
     brands: INITIAL_BRANDS,
     mobiles: INITIAL_MOBILES,
     accessories: INITIAL_ACCESSORIES,
-    customers: INITIAL_CUSTOMERS,
-    conversations: INITIAL_CONVERSATIONS,
+    customers: INITIAL_CUSTOMERS.map((c, i) => ({ ...c, branchId: BRANCH_IDS[i % BRANCH_IDS.length] })),
+    conversations: INITIAL_CONVERSATIONS.map((c, i) => ({ ...c, branchId: BRANCH_IDS[i % BRANCH_IDS.length] })),
     quickReplies: INITIAL_QUICK_REPLIES,
-    salesEnquiries: INITIAL_SALES_ENQUIRIES,
+    salesEnquiries: INITIAL_SALES_ENQUIRIES.map((e, i) => ({ ...e, branchId: BRANCH_IDS[i % BRANCH_IDS.length] })),
     serviceCategories: INITIAL_SERVICE_CATEGORIES,
-    serviceRequests: INITIAL_SERVICE_REQUESTS,
+    serviceRequests: INITIAL_SERVICE_REQUESTS.map((r, i) => ({ ...r, branchId: BRANCH_IDS[i % BRANCH_IDS.length] })),
     templates: INITIAL_TEMPLATES,
     knowledgeBase: INITIAL_KNOWLEDGE_BASE,
     automationRules: INITIAL_AUTOMATION_RULES,
     automationLogs: INITIAL_AUTOMATION_LOGS,
     aiConfig: INITIAL_AI_CONFIG,
-    integrationConfig: INITIAL_INTEGRATION_CONFIG,
-    businessSettings: INITIAL_BUSINESS_SETTINGS,
     notifications: INITIAL_NOTIFICATIONS,
-    activityLogs: INITIAL_ACTIVITY_LOGS,
   };
 }
 
@@ -203,34 +219,60 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set((s) => ({ theme: s.theme === 'light' ? 'dark' : 'light' })),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+      setActiveBranchId: (branchId) =>
+        set((s) => {
+          if (s.session.isAuthenticated && s.session.userType === 'staff' && s.session.branchId) {
+            return { activeBranchId: s.session.branchId };
+          }
+          return { activeBranchId: branchId };
+        }),
 
       loginDemo: (email, password) => {
-        if (email.trim().toLowerCase() === 'admin@legendaryone.in' && password === 'Demo@123') {
-          const ts = nowIso();
-          set((s) => ({
+        const cleanEmail = email.trim().toLowerCase();
+        const state = get();
+
+        if (cleanEmail === 'admin@legendaryone.in' && password === 'Demo@123') {
+          set({
+            activeBranchId: 'ALL',
             session: {
               isAuthenticated: true,
+              userType: 'owner',
               email: 'admin@legendaryone.in',
-              name: s.businessSettings.adminName,
-              role: s.businessSettings.adminRole,
-              loginTime: ts,
+              name: 'Vetrivelan (Owner)',
+              role: 'Store Owner & Super Admin',
+              loginTime: nowIso(),
             },
-            activityLogs: [
-              {
-                id: uid('ACT'),
-                actor: 'admin@legendaryone.in',
-                action: 'Demo Session Sign-In',
-                module: 'System',
-                details: 'Administrator signed in via demo login screen.',
-                timestamp: ts,
-                level: 'info',
-              },
-              ...s.activityLogs,
-            ],
-          }));
+          });
           return { ok: true };
         }
-        return { ok: false, error: 'Invalid demo credentials. Use admin@legendaryone.in / Demo@123' };
+
+        const staff = state.staffMembers.find(
+          (st) => st.email.toLowerCase() === cleanEmail && st.password === password
+        );
+
+        if (staff) {
+          if (staff.status !== 'Active') {
+            return { ok: false, error: 'This staff account is inactive. Contact the store owner.' };
+          }
+          const branch = state.branches.find((b) => b.id === staff.branchId);
+          set({
+            activeBranchId: staff.branchId,
+            session: {
+              isAuthenticated: true,
+              userType: 'staff',
+              staffId: staff.id,
+              branchId: staff.branchId,
+              branchName: branch?.name ?? 'LEO Branch',
+              email: staff.email,
+              name: staff.name,
+              role: staff.role,
+              loginTime: nowIso(),
+            },
+          });
+          return { ok: true };
+        }
+
+        return { ok: false, error: 'Invalid email or password. Select a quick account below or check Staff Logins.' };
       },
 
       logoutDemo: () =>
@@ -238,27 +280,67 @@ export const useAppStore = create<AppState>()(
           session: { ...s.session, isAuthenticated: false },
         })),
 
+      // Branches
+      addBranch: (branch) =>
+        set((s) => ({
+          branches: [...s.branches, { ...branch, id: uid('BR'), createdAt: nowIso() }],
+        })),
+      updateBranch: (id, patch) =>
+        set((s) => ({
+          branches: s.branches.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+        })),
+      deleteBranch: (id) =>
+        set((s) => ({
+          branches: s.branches.filter((b) => b.id !== id),
+          activeBranchId: s.activeBranchId === id ? 'ALL' : s.activeBranchId,
+        })),
+
+      // Staff Members
+      addStaff: (staff) =>
+        set((s) => ({
+          staffMembers: [...s.staffMembers, { ...staff, id: uid('STF'), createdAt: nowIso() }],
+        })),
+      updateStaff: (id, patch) =>
+        set((s) => ({
+          staffMembers: s.staffMembers.map((st) => (st.id === id ? { ...st, ...patch } : st)),
+        })),
+      deleteStaff: (id) =>
+        set((s) => ({
+          staffMembers: s.staffMembers.filter((st) => st.id !== id),
+        })),
+
+      // Follow-ups
+      addFollowUp: (item) =>
+        set((s) => ({
+          followUps: [{ ...item, id: uid('FUP'), createdAt: nowIso() }, ...s.followUps],
+        })),
+      updateFollowUp: (id, patch) =>
+        set((s) => ({
+          followUps: s.followUps.map((f) => (f.id === id ? { ...f, ...patch } : f)),
+        })),
+      completeFollowUp: (id, outcome) =>
+        set((s) => ({
+          followUps: s.followUps.map((f) =>
+            f.id === id ? { ...f, status: 'Completed', outcome: outcome ?? 'Completed' } : f
+          ),
+        })),
+      deleteFollowUp: (id) =>
+        set((s) => ({
+          followUps: s.followUps.filter((f) => f.id !== id),
+        })),
+
+      // Notifications
       markNotificationRead: (id) =>
         set((s) => ({
           notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
         })),
-
       markAllNotificationsRead: () =>
         set((s) => ({
           notifications: s.notifications.map((n) => ({ ...n, read: true })),
         })),
-
       dismissNotification: (id) =>
         set((s) => ({
           notifications: s.notifications.filter((n) => n.id !== id),
-        })),
-
-      addActivityLog: (entry) =>
-        set((s) => ({
-          activityLogs: [
-            { ...entry, id: uid('ACT'), timestamp: nowIso() },
-            ...s.activityLogs.slice(0, 149),
-          ],
         })),
 
       markConversationRead: (convId) =>
@@ -273,7 +355,7 @@ export const useAppStore = create<AppState>()(
               ? {
                   ...c,
                   handler,
-                  aiPausedReason: handler === 'human' ? reason ?? 'Manual staff takeover' : undefined,
+                  aiPausedReason: handler === 'human' ? reason ?? 'Staff takeover' : undefined,
                   messages: [
                     ...c.messages,
                     {
@@ -282,8 +364,8 @@ export const useAppStore = create<AppState>()(
                       sender: 'system',
                       text:
                         handler === 'human'
-                          ? `Switched to Human Staff handling (${reason ?? 'Admin takeover'})`
-                          : 'AI Automation resumed for this conversation',
+                          ? `Switched to Staff handling`
+                          : 'AI Assistant resumed',
                       timestamp: nowIso(),
                       status: 'read',
                     },
@@ -291,18 +373,6 @@ export const useAppStore = create<AppState>()(
                 }
               : c
           ),
-          activityLogs: [
-            {
-              id: uid('ACT'),
-              actor: s.session.email || 'Admin',
-              action: `Conversation set to ${handler.toUpperCase()}`,
-              module: 'WhatsApp Inbox',
-              details: `Updated handler for ${convId} to ${handler}.`,
-              timestamp: nowIso(),
-              level: 'info',
-            },
-            ...s.activityLogs,
-          ],
         })),
 
       updateConversationStatus: (convId, status) =>
@@ -388,7 +458,7 @@ export const useAppStore = create<AppState>()(
           nextStatus = aiResult.shouldFlagFollowUp ? 'Follow-up Required' : 'Active';
           if (aiResult.shouldHandover) {
             nextHandler = 'human';
-            aiPausedReason = 'Customer requested human assistance';
+            aiPausedReason = 'Customer requested staff assistance';
           }
         }
 
@@ -420,7 +490,7 @@ export const useAppStore = create<AppState>()(
               ruleId: 'RULE-SIM',
               ruleName: aiResult.triggeredRuleName,
               trigger: aiResult.intent,
-              action: shouldAutoAI ? 'Simulated AI Reply Sent' : 'Queued for Human Reply',
+              action: shouldAutoAI ? 'AI Reply Sent' : 'Queued for Staff',
               customerName: conv.customerName,
               timestamp: ts,
               result: aiResult.shouldHandover ? 'Handover Triggered' : 'Executed (Demo)',
@@ -434,7 +504,7 @@ export const useAppStore = create<AppState>()(
                   id: uid('NTF'),
                   type: 'handover',
                   title: 'AI Handover Requested',
-                  message: `${conv.customerName} requested live staff assistance in ${conv.id}.`,
+                  message: `${conv.customerName} requested staff assistance.`,
                   timestamp: ts,
                   read: false,
                   route: '/inbox',
@@ -442,12 +512,6 @@ export const useAppStore = create<AppState>()(
                 ...s.notifications,
               ]
             : s.notifications,
-          integrationConfig: shouldAutoAI
-            ? {
-                ...s.integrationConfig,
-                ai: { ...s.integrationConfig.ai, simulatedUsed: s.integrationConfig.ai.simulatedUsed + 1 },
-              }
-            : s.integrationConfig,
         }));
 
         return { aiReplied: shouldAutoAI, intent: aiResult.intent };
@@ -468,84 +532,26 @@ export const useAppStore = create<AppState>()(
 
       // Mobiles
       addMobile: (mobile) =>
-        set((s) => {
-          const ts = nowIso();
-          const created: MobileProduct = {
-            ...mobile,
-            id: uid('MOB'),
-            enquiryCount: 0,
-            updatedAt: ts,
-          };
-          return {
-            mobiles: [created, ...s.mobiles],
-            activityLogs: [
-              {
-                id: uid('ACT'),
-                actor: s.session.email || 'Admin',
-                action: 'Added Mobile Product',
-                module: 'Mobile Catalogue',
-                details: `Added ${created.brand} ${created.model} (${formatINR(created.offerPrice)}).`,
-                timestamp: ts,
-                level: 'success',
-              },
-              ...s.activityLogs,
-            ],
-          };
-        }),
-
+        set((s) => ({
+          mobiles: [{ ...mobile, id: uid('MOB'), enquiryCount: 0, updatedAt: nowIso() }, ...s.mobiles],
+        })),
       updateMobile: (id, patch) =>
-        set((s) => {
-          const ts = nowIso();
-          const prev = s.mobiles.find((m) => m.id === id);
-          const stockChanged = prev && patch.availability && prev.availability !== patch.availability;
-          return {
-            mobiles: s.mobiles.map((m) => (m.id === id ? { ...m, ...patch, updatedAt: ts } : m)),
-            notifications: stockChanged
-              ? [
-                  {
-                    id: uid('NTF'),
-                    type: 'stock_change',
-                    title: 'Product Availability Updated',
-                    message: `${prev.brand} ${prev.model} is now marked ${patch.availability}.`,
-                    timestamp: ts,
-                    read: false,
-                    route: '/products/catalogue',
-                  },
-                  ...s.notifications,
-                ]
-              : s.notifications,
-            activityLogs: [
-              {
-                id: uid('ACT'),
-                actor: s.session.email || 'Admin',
-                action: 'Updated Mobile Product',
-                module: 'Mobile Catalogue',
-                details: `Updated ${prev?.brand ?? ''} ${prev?.model ?? id}; AI catalogue synced.`,
-                timestamp: ts,
-                level: 'info',
-              },
-              ...s.activityLogs,
-            ],
-          };
-        }),
-
+        set((s) => ({
+          mobiles: s.mobiles.map((m) => (m.id === id ? { ...m, ...patch, updatedAt: nowIso() } : m)),
+        })),
       duplicateMobile: (id) =>
         set((s) => {
           const src = s.mobiles.find((m) => m.id === id);
           if (!src) return s;
-          const copy: MobileProduct = {
-            ...src,
-            id: uid('MOB'),
-            model: `${src.model} (Copy)`,
-            enquiryCount: 0,
-            updatedAt: nowIso(),
+          return {
+            mobiles: [
+              { ...src, id: uid('MOB'), model: `${src.model} (Copy)`, enquiryCount: 0, updatedAt: nowIso() },
+              ...s.mobiles,
+            ],
           };
-          return { mobiles: [copy, ...s.mobiles] };
         }),
-
       deleteMobile: (id) =>
         set((s) => ({ mobiles: s.mobiles.filter((m) => m.id !== id) })),
-
       bulkUpdatePrices: (ids, percentChange) =>
         set((s) => {
           const factor = 1 + percentChange / 100;
@@ -553,29 +559,17 @@ export const useAppStore = create<AppState>()(
           return {
             mobiles: s.mobiles.map((m) => {
               if (!ids.includes(m.id)) return m;
-              const sellingPrice = Math.round((m.sellingPrice * factor) / 10) * 10;
-              const offerPrice = Math.round((m.offerPrice * factor) / 10) * 10;
-              return { ...m, sellingPrice, offerPrice, updatedAt: ts };
+              return {
+                ...m,
+                sellingPrice: Math.round((m.sellingPrice * factor) / 10) * 10,
+                offerPrice: Math.round((m.offerPrice * factor) / 10) * 10,
+                updatedAt: ts,
+              };
             }),
-            activityLogs: [
-              {
-                id: uid('ACT'),
-                actor: s.session.email || 'Admin',
-                action: 'Bulk Price Update',
-                module: 'Pricing & Offers',
-                details: `Adjusted prices by ${percentChange > 0 ? '+' : ''}${percentChange}% for ${ids.length} mobile models.`,
-                timestamp: ts,
-                level: 'info',
-              },
-              ...s.activityLogs,
-            ],
           };
         }),
-
       importMobiles: (items) =>
-        set((s) => ({
-          mobiles: [...items, ...s.mobiles],
-        })),
+        set((s) => ({ mobiles: [...items, ...s.mobiles] })),
 
       // Accessories
       addAccessory: (acc) =>
@@ -590,7 +584,16 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const ts = nowIso();
           return {
-            customers: [{ ...cust, id: uid('CUST'), createdAt: ts, lastActiveAt: ts }, ...s.customers],
+            customers: [
+              {
+                ...cust,
+                branchId: cust.branchId ?? (s.activeBranchId !== 'ALL' ? s.activeBranchId : 'BR-01'),
+                id: uid('CUST'),
+                createdAt: ts,
+                lastActiveAt: ts,
+              },
+              ...s.customers,
+            ],
           };
         }),
       updateCustomer: (id, patch) =>
@@ -608,9 +611,16 @@ export const useAppStore = create<AppState>()(
 
       addSalesEnquiry: (enq) =>
         set((s) => ({
-          salesEnquiries: [{ ...enq, id: uid('ENQ'), createdAt: nowIso() }, ...s.salesEnquiries],
+          salesEnquiries: [
+            {
+              ...enq,
+              branchId: enq.branchId ?? (s.activeBranchId !== 'ALL' ? s.activeBranchId : 'BR-01'),
+              id: uid('ENQ'),
+              createdAt: nowIso(),
+            },
+            ...s.salesEnquiries,
+          ],
         })),
-
       updateSalesEnquiryStage: (id, stage) =>
         set((s) => ({
           salesEnquiries: s.salesEnquiries.map((e) => (e.id === id ? { ...e, stage } : e)),
@@ -630,19 +640,22 @@ export const useAppStore = create<AppState>()(
           const id = `SRV-${3040 + s.serviceRequests.length}`;
           const newReq: ServiceRequest = {
             ...req,
+            branchId: req.branchId ?? (s.activeBranchId !== 'ALL' ? s.activeBranchId : 'BR-01'),
             id,
             timeline: [
               {
                 stage: req.status,
                 timestamp: ts.slice(0, 16).replace('T', ' '),
-                note: 'Service booking created in LEO Repair Desk',
-                actor: s.session.email || 'Admin',
+                note: 'Service booking created',
+                actor: s.session.name || 'Staff',
               },
             ],
           };
 
-          const waText = `🔧 Service Booking Confirmed (${id}): Your ${req.brand} ${req.model} (${req.serviceCategory}) has been logged at LEO Mobile Shop. Estimated cost: ${formatINR(req.estimatedCost)} (Demo Estimate). Current status: ${req.status}.`;
-          const targetConv = s.conversations.find((c) => c.customerId === req.customerId || c.customerPhone === req.phone);
+          const waText = `Service Booking Confirmed (${id}): Your ${req.brand} ${req.model} (${req.serviceCategory}) is logged. Estimated cost: ${formatINR(req.estimatedCost)}. Status: ${req.status}.`;
+          const targetConv = s.conversations.find(
+            (c) => c.customerId === req.customerId || c.customerPhone === req.phone
+          );
 
           const updatedConvs = targetConv
             ? s.conversations.map((c) =>
@@ -660,16 +673,6 @@ export const useAppStore = create<AppState>()(
                           text: waText,
                           timestamp: ts,
                           status: 'delivered' as const,
-                          attachment: {
-                            type: 'repair' as const,
-                            title: `Service Booking ${id}`,
-                            subtitle: `${req.brand} ${req.model} • ${req.serviceCategory}`,
-                            serviceId: id,
-                            meta: [
-                              { label: 'Status', value: req.status },
-                              { label: 'Est. Cost', value: formatINR(req.estimatedCost) },
-                            ],
-                          },
                         },
                       ],
                     }
@@ -684,7 +687,7 @@ export const useAppStore = create<AppState>()(
               {
                 id: uid('NTF'),
                 type: 'service_booking',
-                title: 'New Service Request Created',
+                title: 'New Service Ticket',
                 message: `${id} logged for ${req.customerName} (${req.brand} ${req.model}).`,
                 timestamp: ts,
                 read: false,
@@ -715,10 +718,8 @@ export const useAppStore = create<AppState>()(
 
           const waText =
             newStatus === 'Ready for Collection'
-              ? `✅ Good news ${ticket.customerName}! Your ${ticket.brand} ${ticket.model} (${ticket.id}) is Ready for Collection at LEO Mobile Shop. ${costDisplay}.`
-              : newStatus === 'Awaiting Customer Approval'
-                ? `🔧 Inspection Update (${ticket.id}): Your ${ticket.brand} ${ticket.model} needs ${ticket.serviceCategory}. ${costDisplay}. Reply YES to approve repair.`
-                : `🔔 Repair Update (${ticket.id}): Your ${ticket.brand} ${ticket.model} is now "${newStatus}". ${note ? `Note: ${note}. ` : ''}${costDisplay}.`;
+              ? `Good news ${ticket.customerName}! Your ${ticket.brand} ${ticket.model} (${ticket.id}) is Ready for Collection. ${costDisplay}.`
+              : `Repair Update (${ticket.id}): Your ${ticket.brand} ${ticket.model} is now "${newStatus}". ${costDisplay}.`;
 
           const targetConv = s.conversations.find(
             (c) => c.customerId === ticket.customerId || c.customerPhone === ticket.phone
@@ -740,16 +741,6 @@ export const useAppStore = create<AppState>()(
                           text: waText,
                           timestamp: ts,
                           status: 'delivered' as const,
-                          attachment: {
-                            type: newStatus === 'Ready for Collection' || newStatus === 'Estimate Prepared' ? ('quotation' as const) : ('repair' as const),
-                            title: `Repair Update • ${ticket.id}`,
-                            subtitle: `${ticket.brand} ${ticket.model} — ${newStatus}`,
-                            serviceId: ticket.id,
-                            meta: [
-                              { label: 'Stage', value: newStatus },
-                              { label: 'Amount', value: formatINR(resolvedFinalCost ?? ticket.estimatedCost) },
-                            ],
-                          },
                         },
                       ],
                     }
@@ -770,34 +761,20 @@ export const useAppStore = create<AppState>()(
                       {
                         stage: newStatus,
                         timestamp: ts.slice(0, 16).replace('T', ' '),
-                        note: note || `Status updated to ${newStatus} & WhatsApp notification sent`,
-                        actor: s.session.email || 'Admin',
+                        note: note || `Updated to ${newStatus}`,
+                        actor: s.session.name || 'Staff',
                       },
                     ],
                   }
                 : r
             ),
             conversations: updatedConvs,
-            automationLogs: [
-              {
-                id: uid('ALOG'),
-                ruleId: 'RULE-07',
-                ruleName: 'Live Repair Status Notifier',
-                trigger: 'Repair status updated',
-                action: 'Generate status update message',
-                customerName: ticket.customerName,
-                timestamp: ts,
-                result: 'Executed (Demo)',
-                details: `${ticket.id} moved to "${newStatus}"; simulated WhatsApp update posted.`,
-              },
-              ...s.automationLogs.slice(0, 99),
-            ],
             notifications: [
               {
                 id: uid('NTF'),
                 type: newStatus === 'Ready for Collection' || newStatus === 'Completed' ? 'completed_repair' : 'repair_approval',
                 title: `Repair ${newStatus}`,
-                message: `${ticket.id} (${ticket.brand} ${ticket.model}) updated & customer notified on WhatsApp.`,
+                message: `${ticket.id} (${ticket.brand} ${ticket.model}) updated.`,
                 timestamp: ts,
                 read: false,
                 route: newStatus === 'Completed' ? '/service/completed' : '/service/repairs',
@@ -807,7 +784,7 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
-      // AI & Automation Config
+      // AI, Rules, KB, Templates
       updateAIConfig: (patch) =>
         set((s) => ({ aiConfig: { ...s.aiConfig, ...patch } })),
 
@@ -838,7 +815,6 @@ export const useAppStore = create<AppState>()(
           automationRules: s.automationRules.filter((r) => r.id !== id),
         })),
 
-      // KB
       addKnowledgeEntry: (entry) =>
         set((s) => ({
           knowledgeBase: [{ ...entry, id: uid('KB'), updatedAt: nowIso() }, ...s.knowledgeBase],
@@ -852,7 +828,6 @@ export const useAppStore = create<AppState>()(
       deleteKnowledgeEntry: (id) =>
         set((s) => ({ knowledgeBase: s.knowledgeBase.filter((k) => k.id !== id) })),
 
-      // Templates
       addTemplate: (tpl) =>
         set((s) => ({
           templates: [{ ...tpl, id: uid('TPL'), usageCount: 0 }, ...s.templates],
@@ -864,34 +839,6 @@ export const useAppStore = create<AppState>()(
       deleteTemplate: (id) =>
         set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })),
 
-      // Settings
-      updateIntegrationConfig: (patch) =>
-        set((s) => ({ integrationConfig: { ...s.integrationConfig, ...patch } })),
-      syncIntegrationsSim: () =>
-        set((s) => {
-          const ts = nowIso();
-          return {
-            integrationConfig: {
-              whatsapp: { ...s.integrationConfig.whatsapp, lastSyncAt: ts, apiStatus: 'Simulated Connected' },
-              ai: { ...s.integrationConfig.ai, kbSyncStatus: 'Synchronized', kbLastSyncedAt: ts },
-            },
-            activityLogs: [
-              {
-                id: uid('ACT'),
-                actor: s.session.email || 'Admin',
-                action: 'Simulated API & KB Sync',
-                module: 'Integration Settings',
-                details: `Synced ${s.mobiles.length} products and ${s.knowledgeBase.length} KB entries in simulation mode.`,
-                timestamp: ts,
-                level: 'success',
-              },
-              ...s.activityLogs,
-            ],
-          };
-        }),
-      updateBusinessSettings: (patch) =>
-        set((s) => ({ businessSettings: { ...s.businessSettings, ...patch } })),
-
       resetDemoData: () => {
         const fresh = getInitialData();
         set((s) => ({
@@ -902,30 +849,7 @@ export const useAppStore = create<AppState>()(
       },
     }),
     {
-      name: 'leo-mobile-shop-v1',
-      partialize: (state) => ({
-        theme: state.theme,
-        sidebarCollapsed: state.sidebarCollapsed,
-        session: state.session,
-        brands: state.brands,
-        mobiles: state.mobiles,
-        accessories: state.accessories,
-        customers: state.customers,
-        conversations: state.conversations,
-        quickReplies: state.quickReplies,
-        salesEnquiries: state.salesEnquiries,
-        serviceCategories: state.serviceCategories,
-        serviceRequests: state.serviceRequests,
-        templates: state.templates,
-        knowledgeBase: state.knowledgeBase,
-        automationRules: state.automationRules,
-        automationLogs: state.automationLogs,
-        aiConfig: state.aiConfig,
-        integrationConfig: state.integrationConfig,
-        businessSettings: state.businessSettings,
-        notifications: state.notifications,
-        activityLogs: state.activityLogs,
-      }),
+      name: 'leo-mobile-shop-v2',
     }
   )
 );

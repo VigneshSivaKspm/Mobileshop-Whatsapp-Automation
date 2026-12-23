@@ -21,6 +21,7 @@ import {
   SideDrawer,
 } from '../../components/common/UIPrimitives';
 import { formatINR } from '../../utils/formatters';
+import { filterByBranch, getEffectiveBranchId } from '../../utils/branchScope';
 
 const REPAIR_STAGES: RepairStage[] = [
   'Service Requested',
@@ -39,6 +40,8 @@ export const RepairManagementPage: React.FC<{
 }> = ({ mode = 'repairs' }) => {
   const navigate = useNavigate();
   const {
+    session,
+    activeBranchId,
     serviceRequests,
     serviceCategories,
     customers,
@@ -47,8 +50,9 @@ export const RepairManagementPage: React.FC<{
     updateServiceRequest,
     updateRepairStatus,
   } = useAppStore();
+  const effectiveBranchId = getEffectiveBranchId(session, activeBranchId);
 
-  const [view, setView] = useState<'table' | 'kanban'>(mode === 'repairs' ? 'kanban' : 'table');
+  const [view, setView] = useState<'table' | 'kanban'>('table');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('All');
   const [page, setPage] = useState(1);
@@ -75,7 +79,7 @@ export const RepairManagementPage: React.FC<{
   const [bTech, setBTech] = useState('Arun Kumar (Senior Tech)');
 
   const filtered = useMemo(() => {
-    return serviceRequests.filter((r) => {
+    return filterByBranch(serviceRequests, effectiveBranchId).filter((r) => {
       if (mode === 'bookings' && r.status !== 'Service Requested' && r.status !== 'Device Received') {
         // Show all recent or filterable bookings, prioritizing intake
       }
@@ -93,7 +97,7 @@ export const RepairManagementPage: React.FC<{
       }
       return true;
     });
-  }, [serviceRequests, mode, stageFilter, search]);
+  }, [serviceRequests, mode, stageFilter, search, effectiveBranchId]);
 
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
@@ -292,7 +296,83 @@ export const RepairManagementPage: React.FC<{
           })}
         </div>
       ) : (
-        <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="space-y-2.5">
+          {/* Mobile Card List (Android App View) */}
+          <div className="md:hidden space-y-2.5">
+            {paged.map((r) => {
+              const conv = conversations.find((c) => c.customerId === r.customerId);
+              return (
+                <div
+                  key={r.id}
+                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5 shadow-2xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
+                          {r.id}
+                        </span>
+                        <Badge tone={r.approvalStatus === 'Approved' ? 'green' : 'amber'}>
+                          {r.approvalStatus}
+                        </Badge>
+                      </div>
+                      <p className="text-[13.5px] font-bold mt-0.5 truncate">
+                        {r.brand} {r.model}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">{r.customerName} • {r.serviceCategory}</p>
+                    </div>
+                    <span className="text-xs font-bold tabular-nums shrink-0">
+                      {formatINR(r.finalCost ?? r.estimatedCost)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{r.reportedProblem}</p>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <select
+                      value={r.status}
+                      onChange={(e) => {
+                        const next = e.target.value as RepairStage;
+                        updateRepairStatus(r.id, next);
+                        toast.success(`${r.id} -> ${next}`);
+                      }}
+                      className="px-2 py-1 rounded-md text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 max-w-[58%]"
+                    >
+                      {REPAIR_STAGES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openTicketDrawer(r)}
+                        className="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                      >
+                        Details
+                      </button>
+                      <button
+                        onClick={() => navigate(conv ? `/inbox?conv=${conv.id}` : '/inbox')}
+                        className="p-2 rounded-md bg-emerald-600 text-white"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+              <PaginationBar
+                page={page}
+                totalPages={Math.max(1, Math.ceil(filtered.length / pageSize))}
+                totalItems={filtered.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
+            </div>
+          </div>
+
+          {/* Desktop Data Table */}
+          <div className="hidden md:block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
@@ -382,6 +462,7 @@ export const RepairManagementPage: React.FC<{
             pageSize={pageSize}
             onPageChange={setPage}
           />
+          </div>
         </div>
       )}
 

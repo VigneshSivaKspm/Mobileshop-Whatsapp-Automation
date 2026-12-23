@@ -13,6 +13,7 @@ import {
   SideDrawer,
 } from '../../components/common/UIPrimitives';
 import { exportToCSV, formatINR } from '../../utils/formatters';
+import { filterByBranch, getEffectiveBranchId } from '../../utils/branchScope';
 
 const STAGES: LeadStage[] = [
   'New Enquiry',
@@ -27,8 +28,9 @@ const STAGES: LeadStage[] = [
 
 export const CustomersPage: React.FC = () => {
   const navigate = useNavigate();
-  const { customers, conversations, serviceRequests, addCustomer, updateCustomer, deleteCustomer, updateLeadStage } =
+  const { session, activeBranchId, customers, conversations, serviceRequests, addCustomer, updateCustomer, deleteCustomer, updateLeadStage } =
     useAppStore();
+  const effectiveBranchId = getEffectiveBranchId(session, activeBranchId);
 
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('All');
@@ -57,7 +59,7 @@ export const CustomersPage: React.FC = () => {
 
   const filtered = useMemo(
     () =>
-      customers.filter((c) => {
+      filterByBranch(customers, effectiveBranchId).filter((c) => {
         if (stageFilter !== 'All' && c.leadStage !== stageFilter) return false;
         if (langFilter !== 'All' && c.preferredLanguage !== langFilter) return false;
         if (
@@ -70,7 +72,7 @@ export const CustomersPage: React.FC = () => {
         }
         return true;
       }),
-    [customers, stageFilter, langFilter, search]
+    [customers, stageFilter, langFilter, search, effectiveBranchId]
   );
 
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -224,7 +226,82 @@ export const CustomersPage: React.FC = () => {
         </select>
       </div>
 
-      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      {/* Mobile Card List (Android App View) */}
+      <div className="md:hidden space-y-2.5">
+        {paged.map((c) => (
+          <div
+            key={c.id}
+            className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5 shadow-2xs"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-slate-900 dark:text-white truncate">{c.name}</p>
+                <p className="text-xs text-slate-500">{c.phone} • {c.location}</p>
+              </div>
+              <span className="text-xs font-bold tabular-nums text-blue-700 dark:text-blue-300 shrink-0">
+                {formatINR(c.estimatedBudget)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <Badge tone="cyan">{c.preferredLanguage}</Badge>
+              <span className="text-slate-600 dark:text-slate-300 truncate">
+                {c.interestedModels.join(', ')}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <select
+                value={c.leadStage}
+                onChange={(e) => {
+                  updateLeadStage(c.id, e.target.value as LeadStage);
+                  toast.success(`Stage updated for ${c.name}`);
+                }}
+                className="px-2 py-1 rounded-md text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 max-w-[55%]"
+              >
+                {STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => openWhatsAppForCustomer(c.id)}
+                  className="p-2 rounded-md bg-emerald-600 text-white"
+                  title="WhatsApp"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => setDetailCust(c)}
+                  className="p-2 rounded-md border border-slate-200 dark:border-slate-700"
+                  title="View"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => openEdit(c)}
+                  className="p-2 rounded-md border border-slate-200 dark:border-slate-700"
+                  title="Edit"
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <PaginationBar
+            page={page}
+            totalPages={Math.max(1, Math.ceil(filtered.length / pageSize))}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+          />
+        </div>
+      </div>
+
+      {/* Desktop Data Table */}
+      <div className="hidden md:block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">

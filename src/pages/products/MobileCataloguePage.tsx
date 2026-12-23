@@ -440,8 +440,90 @@ export const MobileCataloguePage: React.FC = () => {
         )}
       </div>
 
-      {/* Data Table */}
-      <div className="rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      {/* Mobile Card List (Android App View) */}
+      <div className="md:hidden space-y-2.5">
+        {paged.map((m) => (
+          <div
+            key={m.id}
+            className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5 shadow-2xs"
+          >
+            <div className="flex items-start gap-3">
+              <img
+                src={m.image}
+                alt={m.model}
+                className="h-14 w-14 rounded-lg border border-slate-200 dark:border-slate-700 object-contain bg-slate-50 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[13px] font-bold text-slate-900 dark:text-white leading-tight">
+                    {m.brand} {m.model}
+                  </p>
+                  <span className="text-[13px] font-bold tabular-nums text-blue-700 dark:text-blue-300 shrink-0">
+                    {formatINR(m.offerPrice)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">{m.processor}</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                  <Badge tone="blue">{m.category}</Badge>
+                  <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                    {formatINR(m.sellingPrice)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <select
+                value={m.availability}
+                onChange={(e) => {
+                  updateMobile(m.id, { availability: e.target.value as AvailabilityStatus });
+                  toast.success(`${m.model} updated`);
+                }}
+                className="px-2 py-1 rounded-md text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              >
+                <option>In Stock</option>
+                <option>Limited Stock</option>
+                <option>Out of Stock</option>
+                <option>Pre-Order</option>
+              </select>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setDetailMobile(m)}
+                  className="p-2 rounded-md border border-slate-200 dark:border-slate-700"
+                  title="Details"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => openEdit(m)}
+                  className="p-2 rounded-md border border-slate-200 dark:border-slate-700"
+                  title="Edit"
+                >
+                  <Edit2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => setDeleteId(m.id)}
+                  className="p-2 rounded-md border border-rose-200 dark:border-rose-800 text-rose-600"
+                  title="Delete"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </div>
+      </div>
+
+      {/* Desktop Data Table */}
+      <div className="hidden md:block rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { CalendarClock, Columns3, MessageSquare, Plus, Table } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Columns3, Plus, Table } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../../store/useAppStore';
 import { LeadStage } from '../../types';
 import { Badge, Modal, PageToolbar } from '../../components/common/UIPrimitives';
 import { formatINR } from '../../utils/formatters';
+import { filterByBranch, getEffectiveBranchId } from '../../utils/branchScope';
 
 const LEAD_STAGES: LeadStage[] = [
   'New Enquiry',
@@ -19,8 +19,9 @@ const LEAD_STAGES: LeadStage[] = [
 ];
 
 export const SalesEnquiriesPage: React.FC = () => {
-  const { salesEnquiries, customers, mobiles, addSalesEnquiry, updateSalesEnquiryStage } = useAppStore();
-  const [view, setView] = useState<'kanban' | 'table'>('kanban');
+  const { session, activeBranchId, salesEnquiries, customers, mobiles, addSalesEnquiry, updateSalesEnquiryStage } = useAppStore();
+  const effectiveBranchId = getEffectiveBranchId(session, activeBranchId);
+  const [view, setView] = useState<'kanban' | 'table'>('table');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -29,7 +30,7 @@ export const SalesEnquiriesPage: React.FC = () => {
   const [budget, setBudget] = useState('30000');
   const [notes, setNotes] = useState('');
 
-  const filtered = salesEnquiries.filter((e) =>
+  const filtered = filterByBranch(salesEnquiries, effectiveBranchId).filter((e) =>
     `${e.customerName} ${e.interestedBrand} ${e.interestedModel} ${e.phone}`
       .toLowerCase()
       .includes(search.toLowerCase())
@@ -93,12 +94,14 @@ export const SalesEnquiriesPage: React.FC = () => {
         }
       />
 
-      <input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search sales enquiries..."
-        className="w-full max-w-sm px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search sales enquiries..."
+          className="w-full sm:max-w-sm px-3 py-2 sm:py-1.5 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+        />
+      </div>
 
       {view === 'kanban' ? (
         <div className="flex gap-2.5 overflow-x-auto pb-2">
@@ -268,100 +271,6 @@ export const SalesEnquiriesPage: React.FC = () => {
           </div>
         </form>
       </Modal>
-    </div>
-  );
-};
-
-export const FollowUpsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { customers, conversations, updateCustomer, updateLeadStage } = useAppStore();
-  const [filterMode, setFilterMode] = useState<'pending' | 'all'>('pending');
-
-  const list = customers.filter((c) =>
-    filterMode === 'pending'
-      ? c.leadStage === 'Follow-up Required' || c.leadStage === 'Awaiting Confirmation'
-      : true
-  );
-
-  return (
-    <div className="space-y-3">
-      <PageToolbar
-        title="Customer Follow-ups Schedule"
-        subtitle="Track callbacks, stock-hold reminders, and send timely WhatsApp follow-up messages"
-        actions={
-          <div className="inline-flex rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5 text-xs">
-            <button
-              onClick={() => setFilterMode('pending')}
-              className={`px-2.5 py-1 rounded font-medium ${
-                filterMode === 'pending' ? 'bg-blue-700 text-white' : ''
-              }`}
-            >
-              Due Follow-ups
-            </button>
-            <button
-              onClick={() => setFilterMode('all')}
-              className={`px-2.5 py-1 rounded font-medium ${
-                filterMode === 'all' ? 'bg-blue-700 text-white' : ''
-              }`}
-            >
-              All Scheduled ({customers.length})
-            </button>
-          </div>
-        }
-      />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-        {list.slice(0, 30).map((c) => {
-          const conv = conversations.find((cv) => cv.customerId === c.id);
-          return (
-            <div
-              key={c.id}
-              className="p-3 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 text-xs"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold">{c.name}</span>
-                <Badge tone="amber">
-                  <CalendarClock className="h-3 w-3" /> {c.followUpDate}
-                </Badge>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                {c.phone} • {c.interestedModels[0]} ({formatINR(c.estimatedBudget)})
-              </p>
-              <p className="text-[11px] bg-slate-50 dark:bg-slate-800/60 p-2 rounded border border-slate-100 dark:border-slate-800">
-                {c.followUpNote}
-              </p>
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <input
-                  type="date"
-                  value={c.followUpDate}
-                  onChange={(e) => {
-                    updateCustomer(c.id, { followUpDate: e.target.value });
-                    toast.success('Follow-up rescheduled');
-                  }}
-                  className="px-1.5 py-1 rounded text-[11px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => {
-                      updateLeadStage(c.id, 'Converted');
-                      toast.success(`${c.name} marked Converted`);
-                    }}
-                    className="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-medium"
-                  >
-                    Mark Done
-                  </button>
-                  <button
-                    onClick={() => navigate(conv ? `/inbox?conv=${conv.id}` : '/inbox')}
-                    className="px-2 py-1 rounded bg-blue-700 text-white text-[11px] font-medium flex items-center gap-1"
-                  >
-                    <MessageSquare className="h-3 w-3" /> Chat
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 };

@@ -20,7 +20,7 @@ export const Badge: React.FC<{
   className?: string;
 }> = ({ children, tone = 'neutral', className = '' }) => (
   <span
-    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded border leading-tight ${TONE_MAP[tone]} ${className}`}
+    className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md border leading-tight ${TONE_MAP[tone]} ${className}`}
   >
     {children}
   </span>
@@ -59,36 +59,40 @@ export const Modal: React.FC<{
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.14 }}
-            className={`relative z-10 w-full ${maxWidth} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl flex flex-col max-h-[88vh]`}
+            initial={{ opacity: 0, y: 28, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 28, scale: 0.99 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className={`relative z-10 w-full ${maxWidth} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-t-2xl sm:rounded-xl shadow-2xl flex flex-col max-h-[90dvh] sm:max-h-[88vh] pb-safe sm:pb-0`}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-                {subtitle && <p className="text-[11px] text-slate-500 dark:text-slate-400">{subtitle}</p>}
+            {/* Android-style bottom sheet handle on mobile */}
+            <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+              <div className="h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
+              <div className="min-w-0 pr-2">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{title}</h3>
+                {subtitle && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{subtitle}</p>}
               </div>
               <button
                 onClick={onClose}
-                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="p-4 overflow-y-auto flex-1">{children}</div>
             {footer && (
-              <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-end gap-2 rounded-b-lg">
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex items-center justify-end gap-2 sm:rounded-b-xl shrink-0">
                 {footer}
               </div>
             )}
@@ -219,25 +223,25 @@ export const PaginationBar: React.FC<{
   const start = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, totalItems);
   return (
-    <div className="flex items-center justify-between px-3 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 text-[11px] text-slate-500 dark:text-slate-400">
       <span className="tabular-nums">
-        Showing {start}–{end} of {totalItems} records
+        {start}–{end} of {totalItems}
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1.5">
         <button
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800"
+          className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
         <span className="px-2 tabular-nums font-medium text-slate-700 dark:text-slate-300">
-          Page {page} / {Math.max(1, totalPages)}
+          {page} / {Math.max(1, totalPages)}
         </span>
         <button
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="p-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800"
+          className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:bg-white dark:hover:bg-slate-800"
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
@@ -251,11 +255,13 @@ export const PageToolbar: React.FC<{
   subtitle?: string;
   actions?: React.ReactNode;
 }> = ({ title, subtitle, actions }) => (
-  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
-    <div>
-      <h1 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100 tracking-tight">{title}</h1>
-      {subtitle && <p className="text-[11px] text-slate-500 dark:text-slate-400">{subtitle}</p>}
+  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 mb-4 border-b border-slate-200 dark:border-slate-800">
+    <div className="min-w-0">
+      <h1 className="text-[15px] sm:text-base font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
+        {title}
+      </h1>
+      {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
     </div>
-    {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+    {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
   </div>
 );
