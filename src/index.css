@@ -8,10 +8,19 @@
     --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
   }
 
+  html {
+    font-size: 13.5px;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      font-size: 15px;
+    }
+  }
+
   html, body, #root {
     height: 100%;
     font-family: var(--font-sans);
-    font-size: 13.5px;
     line-height: 1.5;
     -webkit-tap-highlight-color: transparent;
   }
