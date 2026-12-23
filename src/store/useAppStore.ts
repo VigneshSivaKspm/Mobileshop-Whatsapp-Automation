@@ -4,6 +4,7 @@ import {
   AccessoryProduct,
   AIConfig,
   AppNotification,
+  AttendanceRecord,
   AutomationLog,
   AutomationRule,
   Branch,
@@ -43,7 +44,7 @@ import {
   INITIAL_QUICK_REPLIES,
   INITIAL_TEMPLATES,
 } from '../data/communicationDemo';
-import { INITIAL_BRANCHES, INITIAL_FOLLOWUPS, INITIAL_STAFF } from '../data/branchStaffDemo';
+import { INITIAL_ATTENDANCE, INITIAL_BRANCHES, INITIAL_FOLLOWUPS, INITIAL_STAFF } from '../data/branchStaffDemo';
 import { generateAIReply } from '../utils/aiEngine';
 import { formatINR } from '../utils/formatters';
 
@@ -55,6 +56,7 @@ interface AppState {
 
   branches: Branch[];
   staffMembers: StaffMember[];
+  attendanceRecords: AttendanceRecord[];
   followUps: FollowUpItem[];
 
   brands: Brand[];
@@ -89,6 +91,12 @@ interface AppState {
   addStaff: (staff: Omit<StaffMember, 'id' | 'createdAt'>) => void;
   updateStaff: (id: string, patch: Partial<StaffMember>) => void;
   deleteStaff: (id: string) => void;
+
+  // Attendance & Punch In/Out
+  punchIn: (staffId: string, date: string, note?: string) => void;
+  punchOut: (staffId: string, date: string, note?: string) => void;
+  upsertAttendance: (record: Omit<AttendanceRecord, 'id' | 'updatedAt'>) => void;
+  deleteAttendance: (id: string) => void;
 
   // Follow-ups
   addFollowUp: (item: Omit<FollowUpItem, 'id' | 'createdAt'>) => void;
@@ -192,6 +200,7 @@ function getInitialData() {
     },
     branches: INITIAL_BRANCHES,
     staffMembers: INITIAL_STAFF,
+    attendanceRecords: INITIAL_ATTENDANCE,
     followUps: INITIAL_FOLLOWUPS,
     brands: INITIAL_BRANDS,
     mobiles: INITIAL_MOBILES,
@@ -307,6 +316,125 @@ export const useAppStore = create<AppState>()(
       deleteStaff: (id) =>
         set((s) => ({
           staffMembers: s.staffMembers.filter((st) => st.id !== id),
+        })),
+
+      // Attendance & Punch In / Punch Out
+      punchIn: (staffId, date, note) =>
+        set((s) => {
+          const staff = s.staffMembers.find((st) => st.id === staffId);
+          if (!staff) return s;
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const timeStr = `${hh}:${mm}`;
+          const isLate = now.getHours() > 10 || (now.getHours() === 10 && now.getMinutes() > 0);
+          const existing = s.attendanceRecords.find((r) => r.staffId === staffId && r.date === date);
+          const updated: AttendanceRecord = existing
+            ? {
+                ...existing,
+                punchInTime: timeStr,
+                status: isLate ? 'Late' : 'Present',
+                note: note?.trim() ? note.trim() : existing.note,
+                updatedAt: nowIso(),
+              }
+            : {
+                id: `ATT-${date.replace(/-/g, '')}-${staffId}`,
+                staffId: staff.id,
+                staffName: staff.name,
+                role: staff.role,
+                branchId: staff.branchId,
+                date,
+                punchInTime: timeStr,
+                status: isLate ? 'Late' : 'Present',
+                note: note?.trim() || (isLate ? 'Late punch-in recorded' : 'Punched in on time'),
+                updatedAt: nowIso(),
+              };
+
+          return {
+            attendanceRecords: existing
+              ? s.attendanceRecords.map((r) => (r.id === existing.id ? updated : r))
+              : [updated, ...s.attendanceRecords],
+          };
+        }),
+
+      punchOut: (staffId, date, note) =>
+        set((s) => {
+          const staff = s.staffMembers.find((st) => st.id === staffId);
+          if (!staff) return s;
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const outStr = `${hh}:${mm}`;
+          const existing = s.attendanceRecords.find((r) => r.staffId === staffId && r.date === date);
+
+          const calcHours = (inTime?: string): string | undefined => {
+            if (!inTime || !inTime.includes(':')) return undefined;
+            const [ih, im] = inTime.split(':').map(Number);
+            const totalMins = Math.max(0, now.getHours() * 60 + now.getMinutes() - (ih * 60 + im));
+            return `${Math.floor(totalMins / 60)}h ${totalMins % 60}m`;
+          };
+
+          const updated: AttendanceRecord = existing
+            ? {
+                ...existing,
+                punchOutTime: outStr,
+                totalHours: calcHours(existing.punchInTime),
+                note: note?.trim()
+                  ? existing.note
+                    ? `${existing.note} | Out: ${note.trim()}`
+                    : note.trim()
+                  : existing.note,
+                updatedAt: nowIso(),
+              }
+            : {
+                id: `ATT-${date.replace(/-/g, '')}-${staffId}`,
+                staffId: staff.id,
+                staffName: staff.name,
+                role: staff.role,
+                branchId: staff.branchId,
+                date,
+                punchOutTime: outStr,
+                status: 'Present',
+                note: note?.trim() || 'Punched out',
+                updatedAt: nowIso(),
+              };
+
+          return {
+            attendanceRecords: existing
+              ? s.attendanceRecords.map((r) => (r.id === existing.id ? updated : r))
+              : [updated, ...s.attendanceRecords],
+          };
+        }),
+
+      upsertAttendance: (record) =>
+        set((s) => {
+          const existing = s.attendanceRecords.find(
+            (r) => r.staffId === record.staffId && r.date === record.date
+          );
+          const calcHours = (inTime?: string, outTime?: string): string | undefined => {
+            if (!inTime || !outTime || !inTime.includes(':') || !outTime.includes(':')) return undefined;
+            const [ih, im] = inTime.split(':').map(Number);
+            const [oh, om] = outTime.split(':').map(Number);
+            const totalMins = Math.max(0, oh * 60 + om - (ih * 60 + im));
+            return `${Math.floor(totalMins / 60)}h ${totalMins % 60}m`;
+          };
+
+          const nextRec: AttendanceRecord = {
+            ...record,
+            id: existing?.id ?? `ATT-${record.date.replace(/-/g, '')}-${record.staffId}`,
+            totalHours: calcHours(record.punchInTime, record.punchOutTime) ?? record.totalHours,
+            updatedAt: nowIso(),
+          };
+          return {
+            attendanceRecords: existing
+              ? s.attendanceRecords.map((r) => (r.id === existing.id ? nextRec : r))
+              : [nextRec, ...s.attendanceRecords],
+          };
+        }),
+
+      deleteAttendance: (id) =>
+        set((s) => ({
+          attendanceRecords: s.attendanceRecords.filter((r) => r.id !== id),
         })),
 
       // Follow-ups
@@ -850,6 +978,14 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'leo-mobile-shop-v2',
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<AppState>) ?? {};
+        return {
+          ...currentState,
+          ...persisted,
+          attendanceRecords: persisted.attendanceRecords ?? currentState.attendanceRecords,
+        };
+      },
     }
   )
 );

@@ -1,4 +1,4 @@
-import { Branch, FollowUpItem, StaffMember } from '../types';
+import { AttendanceRecord, Branch, FollowUpItem, StaffMember } from '../types';
 import { INITIAL_CUSTOMERS } from './crmServiceDemo';
 
 export const INITIAL_BRANCHES: Branch[] = [
@@ -254,3 +254,60 @@ export const INITIAL_FOLLOWUPS: FollowUpItem[] = Array.from({ length: 18 }, (_, 
     createdAt: '2026-12-20T10:00:00Z',
   };
 });
+
+const ATT_DATES = ['2026-12-23', '2026-12-22', '2026-12-21'];
+const ATT_NOTES = [
+  'Opening shift on time. Showroom display ready.',
+  'Handling customer enquiries & WhatsApp chats.',
+  'Delayed slightly due to morning traffic.',
+  'Covering express repair bench & QC testing.',
+  'Approved personal half-day leave in afternoon.',
+  'Sick leave informed via WhatsApp to manager.',
+];
+
+export const INITIAL_ATTENDANCE: AttendanceRecord[] = ATT_DATES.flatMap((date, dIdx) =>
+  INITIAL_STAFF.map((st, sIdx) => {
+    const isToday = dIdx === 0;
+    const mod = (sIdx + dIdx * 3) % 10;
+    const status: AttendanceRecord['status'] =
+      mod === 9 ? 'On Leave' : mod === 8 ? 'Half Day' : mod === 7 ? 'Late' : 'Present';
+    const punchInTime =
+      status === 'On Leave' ? undefined : status === 'Late' ? '10:22' : `09:${String(18 + (sIdx % 25)).padStart(2, '0')}`;
+    const punchOutTime =
+      status === 'On Leave'
+        ? undefined
+        : isToday && sIdx % 3 !== 0
+          ? undefined
+          : status === 'Half Day'
+            ? '14:15'
+            : `19:${String(10 + (sIdx % 35)).padStart(2, '0')}`;
+    const totalHours =
+      punchInTime && punchOutTime
+        ? status === 'Half Day'
+          ? '4h 50m'
+          : '9h 42m'
+        : undefined;
+
+    return {
+      id: `ATT-${date.replace(/-/g, '')}-${st.id}`,
+      staffId: st.id,
+      staffName: st.name,
+      role: st.role,
+      branchId: st.branchId,
+      date,
+      punchInTime,
+      punchOutTime,
+      totalHours,
+      status,
+      note:
+        status === 'On Leave'
+          ? ATT_NOTES[5]
+          : status === 'Half Day'
+            ? ATT_NOTES[4]
+            : status === 'Late'
+              ? ATT_NOTES[2]
+              : ATT_NOTES[sIdx % 2 === 0 ? 0 : sIdx % 3 === 0 ? 3 : 1],
+      updatedAt: `${date}T10:00:00Z`,
+    };
+  })
+);

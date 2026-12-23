@@ -5,6 +5,7 @@ import {
   Bot,
   Boxes,
   Building2,
+  CalendarCheck,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -128,6 +129,7 @@ export const SIDEBAR_NAVIGATION: NavCategory[] = [
     items: [
       { label: 'Branches', path: '/system/branches', icon: Building2 },
       { label: 'Staff & Logins', path: '/system/staff', icon: UserCog },
+      { label: 'Attendance', path: '/system/attendance', icon: CalendarCheck },
       { label: 'Notifications', path: '/notifications', icon: Bell },
       { label: 'My Profile', path: '/system/profile', icon: UserCheck },
     ],

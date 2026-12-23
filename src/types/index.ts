@@ -141,6 +141,23 @@ export interface StaffMember {
   createdAt: string;
 }
 
+export type AttendanceStatus = 'Present' | 'Late' | 'Half Day' | 'Absent' | 'On Leave';
+
+export interface AttendanceRecord {
+  id: string;
+  staffId: string;
+  staffName: string;
+  role: StaffRole;
+  branchId: string;
+  date: string; // YYYY-MM-DD
+  punchInTime?: string; // HH:mm
+  punchOutTime?: string; // HH:mm
+  totalHours?: string;
+  status: AttendanceStatus;
+  note?: string;
+  updatedAt: string;
+}
+
 export interface FollowUpItem {
   id: string;
   customerId: string;

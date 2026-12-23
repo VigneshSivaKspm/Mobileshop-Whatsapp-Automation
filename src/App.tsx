@@ -30,6 +30,7 @@ import { ReportsPage } from './pages/reports/ReportsPage';
 import { AdminProfilePage, NotificationsPage } from './pages/system/SystemPages';
 import { BranchesPage } from './pages/system/BranchesPage';
 import { StaffManagementPage } from './pages/system/StaffManagementPage';
+import { AttendancePage } from './pages/system/AttendancePage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isAuthenticated = useAppStore((s) => s.session.isAuthenticated);
@@ -113,6 +114,7 @@ export function App() {
           {/* Branches & Team */}
           <Route path="system/branches" element={<BranchesPage />} />
           <Route path="system/staff" element={<StaffManagementPage />} />
+          <Route path="system/attendance" element={<AttendancePage />} />
           <Route path="system/profile" element={<AdminProfilePage />} />
           <Route path="notifications" element={<NotificationsPage />} />
 
